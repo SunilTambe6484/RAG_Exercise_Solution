@@ -1,54 +1,52 @@
 # -*- coding: utf-8 -*-
 """
-Agent Tools for RAG-based Support Assistant
-============================================
+Module 6 Solutions: Agentic RAG
+===============================
 
-This module defines tools that the agent can use:
-1. RAG Retrieval - Search similar support tickets
-2. Ticket Lookup - Get specific ticket by ID
-3. Category Search - Filter tickets by category
-4. Ticket Statistics - Get insights about ticket database
+Solutions for all exercises in exercises.md
 """
 
-import json
 import os
-from typing import List, Dict, Any
+import json
+from pathlib import Path
+from dotenv import load_dotenv
+from langchain_openai import ChatOpenAI
 from langchain_core.tools import Tool
+from langchain_core.messages import HumanMessage, AIMessage, SystemMessage, ToolMessage
 from langchain_openai import OpenAIEmbeddings
 from langchain_community.vectorstores import Chroma
 from langchain_core.documents import Document
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(PROJECT_ROOT / '.env')
 
-class SupportTicketTools:
-    """Collection of tools for the support assistant agent."""
+# ============================================================================
+# Setup: Load tools and agent
+# ============================================================================
+print("Setting up agent...")
+
+
+class SupportTicketToolsEnhanced:
+    """Enhanced tools with better error handling and small-patch extensions."""
     
-    def __init__(self, tickets_path: str = '../../data/synthetic_tickets.json'):
-        """
-        Initialize ticket data + retrieval infrastructure once at startup.
-
-        This keeps tool calls fast because embeddings/vector index are prepared
-        ahead of time rather than rebuilt per request.
-        """
-        # Load tickets
+    def __init__(self, tickets_path: str = None):
+        if tickets_path is None:
+            project_root = Path(__file__).resolve().parents[2]
+            tickets_path = str(project_root / 'data' / 'synthetic_tickets.json')
+        # Load canonical ticket dataset once at startup for all tools.
         with open(tickets_path, 'r', encoding='utf-8') as f:
             self.tickets = json.load(f)
         
-        # Create vector store for RAG
         self.embeddings = OpenAIEmbeddings(
-            model=os.getenv('OPENROUTER_EMBEDDING_MODEL', 'openai/text-embedding-3-small'),
-            api_key=os.getenv('OPENROUTER_API_KEY'),
+            model=os.getenv('OPENAI_EMBEDDING_MODEL', 'openai/text-embedding-3-small'),
+            api_key=os.getenv('OPENAI_API_KEY'),
             base_url="https://openrouter.ai/api/v1",
             check_embedding_ctx_length=False,
         )
         self._setup_vectorstore()
     
     def _setup_vectorstore(self):
-        """
-        Build a semantic-search index from ticket text.
-
-        Each ticket becomes one Document with metadata so agent responses can
-        include both narrative context and structured filters/citations.
-        """
+        """Index all tickets into a semantic vector store for similarity retrieval."""
         documents = []
         for ticket in self.tickets:
             content = f"""Ticket ID: {ticket['ticket_id']}
@@ -63,54 +61,56 @@ Priority: {ticket['priority']}"""
                 metadata={
                     'ticket_id': ticket['ticket_id'],
                     'category': ticket['category'],
-                    'priority': ticket['priority'],
-                    'title': ticket['title']
+                    'priority': ticket['priority']
                 }
             )
             documents.append(doc)
         
-        # Persist locally so repeated runs reuse indexed data on disk.
+        # Dedicated collection name avoids collisions with other module demos.
         self.vectorstore = Chroma.from_documents(
             documents=documents,
             embedding=self.embeddings,
-            persist_directory="./agent_vectorstore"
+            collection_name="solutions_agent"
         )
     
     def search_similar_tickets(self, query: str) -> str:
-        """
-        Search for similar support tickets using semantic similarity.
-        
-        Args:
-            query: User's problem description or question
-            
-        Returns:
-            Formatted string with relevant tickets
-        """
-        # Top-k semantic retrieval by embedding similarity.
-        results = self.vectorstore.similarity_search(query, k=3)
+        """Search for similar tickets using semantic similarity."""
+        if not query or not query.strip():
+            return "Error: Please provide a search query."
+
+        # Small-patch Exercise 4 behavior:
+        # If the query explicitly asks for critical issues, apply a priority filter
+        # using the existing search tool instead of adding a brand-new tool.
+        if "critical" in query.lower():
+            results = self.vectorstore.similarity_search(
+                query,
+                k=3,
+                filter={"priority": "Critical"}
+            )
+        else:
+            # Semantic retrieval is best for "how to fix" and fuzzy symptom queries.
+            results = self.vectorstore.similarity_search(query, k=3)
         
         if not results:
             return "No similar tickets found."
         
         output = "Found similar tickets:\n\n"
         for i, doc in enumerate(results, 1):
-            output += f"--- Ticket {i} ---\n"
-            output += doc.page_content + "\n\n"
+            output += f"--- Ticket {i} ---\n{doc.page_content}\n\n"
         
         return output
     
     def get_ticket_by_id(self, ticket_id: str) -> str:
-        """
-        Retrieve a specific ticket by its ID.
+        """Retrieve a specific ticket by ID with error handling."""
+        # Error handling
+        if not ticket_id or not ticket_id.strip():
+            return "Error: Please provide a ticket ID (e.g., TICK-001)"
         
-        Args:
-            ticket_id: The ticket ID (e.g., TICK-001)
-            
-        Returns:
-            Formatted ticket details or error message
-        """
-        # Normalize input to avoid case/whitespace mismatches.
         ticket_id = ticket_id.upper().strip()
+        
+        # Validate expected identifier shape before scanning dataset.
+        if not ticket_id.startswith("TICK-"):
+            return f"Error: Invalid format. Ticket IDs look like TICK-001, TICK-002, etc. You provided: '{ticket_id}'"
         
         for ticket in self.tickets:
             if ticket['ticket_id'] == ticket_id:
@@ -123,46 +123,54 @@ Priority: {ticket['priority']}
 Created: {ticket['created_date']}
 Resolved: {ticket['resolved_date']}"""
         
-        return f"Ticket {ticket_id} not found in the database."
+        return f"Ticket '{ticket_id}' not found. Check the ID and try again."
     
     def search_by_category(self, category: str) -> str:
-        """
-        Find all tickets in a specific category.
+        """Find all tickets in a specific category."""
+        if not category or not category.strip():
+            available = list(set(t['category'] for t in self.tickets))
+            return f"Error: Please provide a category. Available: {', '.join(available)}"
         
-        Args:
-            category: Category name (e.g., Authentication, Database, Payment)
-            
-        Returns:
-            List of tickets in the category
-        """
-        # Normalize category string for case-insensitive exact matching.
         category = category.strip()
+        # Simple exact category matching (case-insensitive).
         matching = [t for t in self.tickets if t['category'].lower() == category.lower()]
         
         if not matching:
             available = list(set(t['category'] for t in self.tickets))
-            return f"No tickets found in category '{category}'. Available categories: {', '.join(available)}"
+            return f"No tickets in category '{category}'. Available categories: {', '.join(available)}"
         
-        output = f"Found {len(matching)} tickets in category '{category}':\n\n"
+        output = f"Found {len(matching)} tickets in '{category}':\n\n"
         for ticket in matching:
             output += f"• [{ticket['ticket_id']}] {ticket['title']} (Priority: {ticket['priority']})\n"
         
         return output
     
-    def get_ticket_statistics(self, input: str = "") -> str:
-        """
-        Get statistics and insights about the ticket database.
+    # Optional reference implementation (not required by small-edit exercise style)
+    def search_by_priority(self, priority: str) -> str:
+        """Find all tickets with a specific priority level."""
+        if not priority or not priority.strip():
+            available = list(set(t['priority'] for t in self.tickets))
+            return f"Error: Please provide a priority. Available: {', '.join(available)}"
         
-        Args:
-            input: Optional parameter (not used, but required by Tool interface)
-            
-        Returns:
-            Statistics about tickets
-        """
+        priority = priority.strip()
+        # Priority filtering supports urgency-focused triage style queries.
+        matching = [t for t in self.tickets if t['priority'].lower() == priority.lower()]
+        
+        if not matching:
+            available = list(set(t['priority'] for t in self.tickets))
+            return f"No tickets with priority '{priority}'. Available: {', '.join(available)}"
+        
+        output = f"Found {len(matching)} tickets with {priority} priority:\n\n"
+        for ticket in matching:
+            output += f"• [{ticket['ticket_id']}] {ticket['title']} ({ticket['category']})\n"
+        
+        return output
+    
+    def get_ticket_statistics(self, input: str = "") -> str:
+        """Get statistics about the ticket database."""
         total = len(self.tickets)
         
-        # Aggregate counts for dashboard/overview style questions.
-        # Using dict accumulation keeps this dependency-free and explicit.
+        # Aggregate counts manually for transparency in workshop code.
         categories = {}
         priorities = {}
         for ticket in self.tickets:
@@ -182,43 +190,39 @@ Resolved: {ticket['resolved_date']}"""
         
         return output
     
-    def get_tools(self) -> List[Tool]:
-        """
-        Get all tools as LangChain Tool objects.
-        
-        Returns:
-            List of Tool objects for the agent
-        """
-        # Tool descriptions are part of the model prompt context.
-        # High-quality descriptions materially improve tool-selection accuracy.
+    def get_tools(self):
+        """Get all tools with improved descriptions."""
         return [
             Tool(
                 name="SearchSimilarTickets",
                 func=self.search_similar_tickets,
-                description="""Use this tool to search for similar support tickets based on a problem description or question.
-Input should be a clear description of the issue or question.
-This is the PRIMARY tool for answering "how to fix" or "similar issue" questions."""
+                description="""Search for similar support tickets using semantic similarity.
+Use this for troubleshooting questions like "how to fix X", "why is X happening", 
+"users experiencing X", or finding similar past issues.
+Input: A clear description of the problem or question.
+This is the PRIMARY tool for "how to fix" questions."""
             ),
             Tool(
                 name="GetTicketByID",
                 func=self.get_ticket_by_id,
-                description="""Use this tool to retrieve details of a specific ticket by its ID.
-Input should be a ticket ID like 'TICK-001'.
-Use this when the user mentions a specific ticket number."""
+                description="""Retrieve details of a specific ticket by its exact ID.
+Use when user mentions a specific ticket number like TICK-001, TICK-005, etc.
+Input: A ticket ID (e.g., 'TICK-001').
+Do NOT use this for searching - only for getting known ticket details."""
             ),
             Tool(
                 name="SearchByCategory",
                 func=self.search_by_category,
-                description="""Use this tool to find all tickets in a specific category.
-Input should be a category name like 'Authentication', 'Database', 'Payment', etc.
-Use this when the user wants to see all issues of a certain type."""
+                description="""Find ALL tickets in a specific category.
+Use when user asks "what X issues have we seen" or "show me all X tickets".
+Categories include: Authentication, Database, Payment, Performance, Email, Mobile.
+Input: Category name (e.g., 'Database', 'Authentication')."""
             ),
             Tool(
                 name="GetTicketStatistics",
                 func=self.get_ticket_statistics,
-                description="""Use this tool to get statistics about the ticket database including total count, 
-category distribution, and priority breakdown.
-No input needed - just call this tool.
-Use this when the user asks for statistics, summaries, or overview of tickets."""
+                description="""Get statistics and overview of the ticket database.
+Use when user asks "how many tickets", "give me an overview", or "statistics".
+No input needed - provides total count, category breakdown, and priority breakdown."""
             )
         ]

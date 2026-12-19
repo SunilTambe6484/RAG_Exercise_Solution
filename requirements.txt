@@ -1,3 +1,5 @@
+# Supported interpreter: Python 3.12
+
 # Core RAG Frameworks
 langchain>=0.3.0
 langchain-openai>=0.2.0

@@ -10,6 +10,8 @@ import json
 import os
 import time
 import numpy as np
+import sys
+from pathlib import Path
 from collections import defaultdict
 from dotenv import load_dotenv
 from openai import OpenAI
@@ -19,14 +21,21 @@ from langchain_core.documents import Document
 
 load_dotenv()
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+from workshop_utils import require_openrouter_key
+
+api_key = require_openrouter_key()
+
 # ============================================================================
 # Setup: Load data and build RAG system
 # ============================================================================
 print("Loading data...")
-with open('../../data/synthetic_tickets.json', 'r', encoding='utf-8') as f:
+with open(PROJECT_ROOT / 'data' / 'synthetic_tickets.json', 'r', encoding='utf-8') as f:
     tickets = json.load(f)
 
-with open('evaluation_queries.json', 'r', encoding='utf-8') as f:
+with open(Path(__file__).resolve().with_name('evaluation_queries.json'), 'r', encoding='utf-8') as f:
     eval_queries = json.load(f)
 
 documents = []
@@ -53,11 +62,11 @@ print(f"✓ Loaded {len(documents)} documents, {len(eval_queries)} eval queries"
 # Initialize embeddings and the OpenAI client, both pointed at OpenRouter
 embeddings = OpenAIEmbeddings(
     model=os.getenv('OPENROUTER_EMBEDDING_MODEL', 'openai/text-embedding-3-small'),
-    api_key=os.getenv('OPENROUTER_API_KEY'),
+    api_key=api_key,
     base_url="https://openrouter.ai/api/v1",
     check_embedding_ctx_length=False,
 )
-openai_client = OpenAI(api_key=os.getenv('OPENROUTER_API_KEY'), base_url="https://openrouter.ai/api/v1")
+openai_client = OpenAI(api_key=api_key, base_url="https://openrouter.ai/api/v1")
 chat_model = os.getenv('OPENROUTER_CHAT_MODEL', 'openai/gpt-6-luna')
 
 # Build vector store

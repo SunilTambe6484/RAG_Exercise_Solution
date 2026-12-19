@@ -11,6 +11,8 @@ import json
 import time
 import numpy as np
 import os
+import sys
+from pathlib import Path
 from openai import OpenAI
 from sklearn.metrics.pairwise import cosine_similarity
 import matplotlib.pyplot as plt
@@ -18,13 +20,20 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+from workshop_utils import require_openrouter_key
+
+api_key = require_openrouter_key()
+
 # Initialize client (OpenRouter uses the OpenAI-compatible API)
-client = OpenAI(api_key=os.getenv('OPENROUTER_API_KEY'), base_url="https://openrouter.ai/api/v1")
+client = OpenAI(api_key=api_key, base_url="https://openrouter.ai/api/v1")
 model = os.getenv('OPENROUTER_EMBEDDING_MODEL', 'openai/text-embedding-3-small')
 
 # Load data (used by multiple exercises)
 print("Loading data...")
-with open('../../data/synthetic_tickets.json', 'r') as f:
+with open(PROJECT_ROOT / 'data' / 'synthetic_tickets.json', 'r', encoding='utf-8') as f:
     tickets = json.load(f)
 
 texts = [f"{t['title']}. {t['description']}" for t in tickets]

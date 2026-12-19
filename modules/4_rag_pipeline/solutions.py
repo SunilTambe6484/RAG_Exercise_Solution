@@ -8,6 +8,8 @@ Solutions for all exercises in exercises.md
 
 import json
 import os
+import sys
+from pathlib import Path
 from dotenv import load_dotenv
 from langchain_openai import OpenAIEmbeddings, ChatOpenAI
 from langchain_chroma import Chroma
@@ -18,11 +20,18 @@ from langchain_core.runnables import RunnablePassthrough
 
 load_dotenv()
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+from workshop_utils import require_openrouter_key
+
+api_key = require_openrouter_key()
+
 # ============================================================================
 # Setup: Load data and create vector store
 # ============================================================================
 print("Loading data...")
-with open('../../data/synthetic_tickets.json', 'r') as f:
+with open(PROJECT_ROOT / 'data' / 'synthetic_tickets.json', 'r', encoding='utf-8') as f:
     tickets = json.load(f)
 
 documents = []
@@ -57,7 +66,7 @@ print(f"✓ Loaded {len(documents)} documents")
 print("Building vector store...")
 embeddings = OpenAIEmbeddings(
     model=os.getenv('OPENROUTER_EMBEDDING_MODEL', 'openai/text-embedding-3-small'),
-    api_key=os.getenv('OPENROUTER_API_KEY'),
+    api_key=api_key,
     base_url="https://openrouter.ai/api/v1",
     check_embedding_ctx_length=False,
 )
@@ -73,7 +82,7 @@ print("✓ Vector store ready")
 retriever = vector_store.as_retriever(search_kwargs={"k": 3})
 llm = ChatOpenAI(
     model=os.getenv('OPENROUTER_CHAT_MODEL', 'openai/gpt-6-luna'),
-    api_key=os.getenv('OPENROUTER_API_KEY'),
+    api_key=api_key,
     base_url="https://openrouter.ai/api/v1",
     temperature=0,
     timeout=120,
@@ -557,7 +566,7 @@ from langchain_core.callbacks import StreamingStdOutCallbackHandler
 # Create streaming LLM
 streaming_llm = ChatOpenAI(
     model=os.getenv('OPENROUTER_CHAT_MODEL', 'openai/gpt-6-luna'),
-    api_key=os.getenv('OPENROUTER_API_KEY'),
+    api_key=api_key,
     base_url="https://openrouter.ai/api/v1",
     temperature=0,
     streaming=True,

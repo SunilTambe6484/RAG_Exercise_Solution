@@ -10,6 +10,8 @@ Run each section independently or the whole file.
 import json
 import os
 import time
+import sys
+from pathlib import Path
 from langchain_text_splitters import (
     CharacterTextSplitter,
     RecursiveCharacterTextSplitter
@@ -21,17 +23,24 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+from workshop_utils import require_openrouter_key
+
+api_key = require_openrouter_key()
+
 # Initialize embeddings
 embeddings = OpenAIEmbeddings(
     model=os.getenv('OPENROUTER_EMBEDDING_MODEL', 'openai/text-embedding-3-small'),
-    api_key=os.getenv('OPENROUTER_API_KEY'),
+    api_key=api_key,
     base_url="https://openrouter.ai/api/v1",
     check_embedding_ctx_length=False,
 )
 
 # Load data
 print("Loading data...")
-with open('../../data/synthetic_tickets.json', 'r') as f:
+with open(PROJECT_ROOT / 'data' / 'synthetic_tickets.json', 'r', encoding='utf-8') as f:
     tickets = json.load(f)
 
 # Create documents

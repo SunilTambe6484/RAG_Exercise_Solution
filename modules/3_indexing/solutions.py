@@ -14,6 +14,8 @@ import time
 import os
 import shutil
 import logging
+import sys
+from pathlib import Path
 from dotenv import load_dotenv
 from llama_index.core import (
     VectorStoreIndex, SummaryIndex, TreeIndex, KeywordTableIndex,
@@ -25,15 +27,22 @@ from llama_index.llms.openai_like import OpenAILike
 
 load_dotenv()
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+from workshop_utils import require_openrouter_key
+
+api_key = require_openrouter_key()
+
 # Configure LlamaIndex
 Settings.embed_model = OpenAIEmbedding(
     model_name=os.getenv('OPENROUTER_EMBEDDING_MODEL', 'openai/text-embedding-3-small'),
-    api_key=os.getenv('OPENROUTER_API_KEY'),
+    api_key=api_key,
     api_base="https://openrouter.ai/api/v1",
 )
 Settings.llm = OpenAILike(
     model=os.getenv('OPENROUTER_CHAT_MODEL', 'openai/gpt-6-luna'),
-    api_key=os.getenv('OPENROUTER_API_KEY'),
+    api_key=api_key,
     api_base="https://openrouter.ai/api/v1",
     is_chat_model=True,
     is_function_calling_model=True,
@@ -42,7 +51,7 @@ Settings.llm = OpenAILike(
 
 # Load data
 print("Loading data...")
-with open('../../data/synthetic_tickets.json', 'r', encoding='utf-8') as f:
+with open(PROJECT_ROOT / 'data' / 'synthetic_tickets.json', 'r', encoding='utf-8') as f:
     tickets = json.load(f)
 
 documents = [

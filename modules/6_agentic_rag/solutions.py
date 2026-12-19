@@ -8,6 +8,8 @@ Solutions for all exercises in exercises.md
 
 import os
 import json
+import sys
+from pathlib import Path
 from dotenv import load_dotenv
 from langchain_openai import ChatOpenAI
 from langchain_core.tools import Tool
@@ -18,6 +20,13 @@ from langchain_core.documents import Document
 
 load_dotenv()
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+from workshop_utils import require_openrouter_key
+
+api_key = require_openrouter_key()
+
 # ============================================================================
 # Setup: Load tools and agent
 # ============================================================================
@@ -27,14 +36,17 @@ print("Setting up agent...")
 class SupportTicketToolsEnhanced:
     """Enhanced tools with better error handling and small-patch extensions."""
     
-    def __init__(self, tickets_path: str = '../../data/synthetic_tickets.json'):
+    def __init__(self, tickets_path: str = None):
+        if tickets_path is None:
+            tickets_path = str(PROJECT_ROOT / 'data' / 'synthetic_tickets.json')
+
         # Load canonical ticket dataset once at startup for all tools.
         with open(tickets_path, 'r', encoding='utf-8') as f:
             self.tickets = json.load(f)
         
         self.embeddings = OpenAIEmbeddings(
             model=os.getenv('OPENROUTER_EMBEDDING_MODEL', 'openai/text-embedding-3-small'),
-            api_key=os.getenv('OPENROUTER_API_KEY'),
+            api_key=api_key,
             base_url="https://openrouter.ai/api/v1",
             check_embedding_ctx_length=False,
         )
@@ -231,8 +243,8 @@ print(f"✓ Created {len(tools)} tools")
 
 # Initialize LLM with tools
 llm = ChatOpenAI(
-    model=os.getenv('OPENROUTER_CHAT_MODEL', 'openai/gpt-6-luna'),
-    api_key=os.getenv('OPENROUTER_API_KEY'),
+    model=os.getenv('OPENROUTER_CHAT_MODEL', 'openai/gpt-4o-mini'),
+    api_key=api_key,
     base_url="https://openrouter.ai/api/v1",
     temperature=0,
 )
